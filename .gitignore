@@ -23,6 +23,20 @@ MDK-ARM/Objects/
 MDK-ARM/RTE/
 MDK-ARM/JLinkLog.txt
 MDK-ARM/JLinkSettings.ini
+MDK-ARM/SmartReefTank/*.o
+MDK-ARM/SmartReefTank/*.d
+MDK-ARM/SmartReefTank/*.crf
+MDK-ARM/SmartReefTank/*.axf
+MDK-ARM/SmartReefTank/*.hex
+MDK-ARM/SmartReefTank/*.bin
+MDK-ARM/SmartReefTank/*.htm
+MDK-ARM/SmartReefTank/*.lnp
+MDK-ARM/SmartReefTank/*.sct
+MDK-ARM/SmartReefTank/*.dep
+MDK-ARM/SmartReefTank/*.lst
+MDK-ARM/SmartReefTank/*.iex
+MDK-ARM/SmartReefTank/*.map
+MDK-ARM/SmartReefTank/*.build_log.htm
 
 # --- 工作目录临时文件 ---
 .workbuddy/memory/

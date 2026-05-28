@@ -1,0 +1,24 @@
+<view class="container">
+  <view class="section">
+    <text class="s-title">连接信息</text>
+    <view class="row"><text class="label">MQTT 服务器</text><text class="val">{{mqttHost}}</text></view>
+    <view class="row"><text class="label">MQTT 端口</text><text class="val">{{mqttPort}}</text></view>
+    <view class="row"><text class="label">数据主题</text><text class="val">{{mqttTopicData}}</text></view>
+    <view class="row"><text class="label">命令主题</text><text class="val">{{mqttTopicCommand}}</text></view>
+    <view class="row"><text class="label">当前设备</text><text class="val">{{currentDevice || '未连接'}}</text></view>
+    <view class="row"><text class="label">通信模式</text><text class="val">{{commMode}}</text></view>
+  </view>
+
+  <view class="section">
+    <text class="s-title">关于</text>
+    <view class="row"><text class="label">设备</text><text class="val">STM32F103ZET6</text></view>
+    <view class="row"><text class="label">通信</text><text class="val">ESP8266 + MQTT</text></view>
+    <view class="row"><text class="label">版本</text><text class="val">v2.0</text></view>
+    <view class="row"><text class="label">小程序版本</text><text class="val">v2.0</text></view>
+  </view>
+
+  <view class="section">
+    <text class="s-title">设备管理</text>
+    <view class="row"><text class="label">已绑定设备</text><text class="val">{{deviceCount}} 台</text></view>
+  </view>
+</view>

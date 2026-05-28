@@ -1,0 +1,41 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/bind/bind",
+    "pages/setting/setting",
+    "pages/monitor/monitor"
+  ],
+  "window": {
+    "navigationBarTitleText": "智能海缸",
+    "navigationBarBackgroundColor": "#1a5276",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0d1b2a"
+  },
+  "tabBar": {
+    "color": "#7f8c8d",
+    "selectedColor": "#5dade2",
+    "backgroundColor": "#0d1b2a",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/home/home",
+        "text": "首页",
+        "iconPath": "images/basicprofile.png",
+        "selectedIconPath": "images/basicprofile.png"
+      },
+      {
+        "pagePath": "pages/bind/bind",
+        "text": "配对",
+        "iconPath": "images/bind.png",
+        "selectedIconPath": "images/bind_sel.png"
+      },
+      {
+        "pagePath": "pages/setting/setting",
+        "text": "设置",
+        "iconPath": "images/setting.png",
+        "selectedIconPath": "images/setting_sel.png"
+      }
+    ]
+  },
+  "sitemapLocation": "sitemap.json"
+}

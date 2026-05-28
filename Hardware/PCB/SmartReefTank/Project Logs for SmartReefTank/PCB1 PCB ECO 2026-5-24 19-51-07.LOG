@@ -1,0 +1,19 @@
+Added Component: Designator=JP?(HDR2.54-LI-2x25P)
+Added Component: Designator=JP?(HDR2.54-LI-2x25P)
+Added Pin To Net: NetName=Net*_AO Pin=JP?-34
+Added Net: Name=Net*_AO
+Added Net: Name=Net*_BL
+Added Pin To Net: NetName=Net*_CS Pin=JP?-40
+Added Net: Name=Net*_CS
+Added Net: Name=Net*_GND
+Added Pin To Net: NetName=Net*_RESET Pin=JP?-1
+Added Net: Name=Net*_RESET
+Added Pin To Net: NetName=Net*_SCL Pin=JP?-39
+Added Net: Name=Net*_SCL
+Added Pin To Net: NetName=Net*_SDA Pin=JP?-37
+Added Net: Name=Net*_SDA
+Added Pin To Net: NetName=NetJP?_46 Pin=JP?-46
+Added Pin To Net: NetName=NetJP?_46 Pin=JP?-48
+Added Net: Name=NetJP?_46
+Added Class: Name=Sheet1
+Added Room: Name=Sheet1

@@ -1,0 +1,5 @@
+page { background: #0d1b2a; color: #ecf0f1; font-family: sans-serif; }
+
+/* 全局按钮样式重置 */
+button { padding: 0; margin: 0; }
+button::after { border: none; }

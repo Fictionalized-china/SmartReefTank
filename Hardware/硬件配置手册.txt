@@ -1,0 +1,350 @@
+================================================================================
+              Smart Reef Tank — 硬件配置手册
+              项目路径: D:\HUTAO\Project\2026\STM32\SmartReefTank\Project\SmartReefTank
+              更新日期: 2026-05-23 (v1.2 — 适配正点原子核心板引脚)
+              开发板:   正点原子 ALIENTEK STM32F103ZET6 核心板
+              ⚠ PB6/PB7(板载24C02占) PB12(W25Q128占) 未引出!
+================================================================================
+
+
+一、主控芯片
+--------------------------------------------------------------------------------
+型号:       STM32F103ZET6
+封装:       LQFP-144
+内核:       ARM Cortex-M3
+主频:       72 MHz (HSE 8MHz + PLL x9)
+Flash:      512 KB
+SRAM:       64 KB
+调试接口:   SWD (PA13=SWDIO, PA14=SWCLK)
+开发环境:   Keil MDK-ARM V5 (ARMCC V5.05)
+HAL库:      STM32Cube FW_F1 V1.8.7
+CubeMX:     V6.17.0
+PCB:        正点原子 ALIENTEK STM32F103ZET6 核心板
+            ⚠ PB6/PB7 被板载 24C02 占用; PB12 被 W25Q128 占用
+            ⚠ 以上 3 引脚核心板均未引出，不可外接模块
+
+
+二、STM32CubeMX 外设配置一览
+--------------------------------------------------------------------------------
+外设       | 模式                    | 引脚                     | 参数
+-----------|------------------------|--------------------------|------------------------------
+RCC        | HSE Crystal + PLL      | OSC_IN, OSC_OUT          | HSE=8MHz, PLLx9 → 72MHz
+SYS        | Serial Wire Debug      | PA13, PA14               | SWD
+SPI1       | Full Duplex Master     | PA5(SCK) PA7(MOSI)       | 8-bit, MSB, CPOL=LOW, CPHA=1Edge
+I2C1       | I2C                    | PB6(SCL)  PB7(SDA)       | 100kHz, 7-bit (板载24C02, 不外接)
+I2C2       | I2C (手动初始化)       | PB10(SCL) PB11(SDA)      | 100kHz, 7-bit (DS3231+AT24C32)
+USART1     | Asynchronous           | PA9(TX)   PA10(RX)       | 115200, 8N1
+ADC1       | Single Conversion      | PA1(IN1)                 | 12-bit, 239.5 cycles
+TIM2       | Internal Clock         | (内部)                   | Prescaler=0, Period=65535
+GPIO Input | Pull-Up                | PE0~3, PB8               | 按键/水位
+GPIO Output| Push-Pull              | PA4, PB0/1, PC0~2, PD0    | LCD控制/继电器/蜂鸣器
+OneWire    | GPIO模拟(PG11)          | PG11                     | DS18B20 (板载单总线接口)
+
+
+三、硬件模块详细清单
+================================================================================
+
+3.1 显示模块 — ST7789 SPI LCD
+--------------------------------------------------------------------------------
+型号:       ST7789 SPI TFT LCD
+尺寸:       1.3" / 2.0" / 2.4"（视实际模块）
+分辨率:     240 × 320 竖屏 (MADCTL=0xE0)
+色彩:       RGB565 (16-bit)
+接口:       4-wire SPI
+
+连接:
+  ST7789          STM32         说明
+  ─────────────────────────────────────
+  SCK     →       PA5            SPI1_SCK
+  MOSI    →       PA7            SPI1_MOSI
+  CS      →       PA4            LCD_CS (GPIO Output)
+  RST     →       PB0            LCD_RST (GPIO Output)
+  DC      →       PB1            LCD_DC  (GPIO Output, 数据/命令切换)
+  BL      →       3.3V           背光常亮
+  VCC     →       3.3V
+  GND     →       GND
+
+SPI1 参数:  BaudRatePrescaler=8, CPOL=LOW, CPHA=1EDGE, MSB First
+控制引脚:  CS=PA4 Low有效, RST=PB0 Low复位, DC=PB1 Low=命令/High=数据
+
+
+3.2 温度传感器 — DS18B20
+--------------------------------------------------------------------------------
+型号:       DS18B20 (TO-92 封装 / 防水探头)
+协议:       OneWire (Dallas/Maxim)
+分辨率:     12-bit (默认), 0.0625°C/bit
+精度:       ±0.5°C (-10~+85°C)
+供电:       3.0~5.5V (推荐 3.3V 寄生供电或外部供电)
+
+连接:
+  DS18B20         STM32         说明
+  ─────────────────────────────────────
+  VCC     →       3.3V           外部供电模式
+  GND     →       GND
+  DQ      →       PG11           OneWire 数据线 (正点原子板载单总线接口)
+               │
+             4.7KΩ 上拉电阻 (DQ ↔ 3.3V)
+               │
+             3.3V
+
+重要: DQ 与 3.3V 之间必须接 4.7KΩ 上拉电阻，否则通信失败。
+驱动路径: BSP/ds18b20/ds18b20.c
+延时方式: DWT_CYCCNT (自适应系统时钟)
+
+
+3.3 pH 传感器模块
+--------------------------------------------------------------------------------
+型号:       模拟 pH Sensor (运放模块)
+输出:       0~3.3V 模拟电压
+量程:       pH 0~14
+接口:       ADC
+
+连接:
+  pH模块          STM32         说明
+  ─────────────────────────────────────
+  AO      →       PA1            ADC1_IN1 (模拟输出)
+  VCC     →       3.3V / 5V
+  GND     →       GND
+
+ADC 参数:   12-bit, 单次转换, 软件触发, 采样时间 239.5 cycles
+驱动路径:   App/sensor/sensor_data.c (SENSOR_Update 中 8次平均采样)
+校准方法:   使用 pH 4.00/7.00/10.01 标准缓冲液进行两点校准 (后续完善)
+
+
+3.4 浮球液位开关
+--------------------------------------------------------------------------------
+型号:       常闭型浮球液位开关 / 常开型
+类型:       干簧管 + 磁浮球
+
+连接:
+  浮球            STM32         说明
+  ─────────────────────────────────────
+  一端    →       PB8            GPIO Input Pull-Up
+  另一端  →       GND
+
+逻辑:  液位正常 → 浮球上浮 → 开关闭合 → PB8=0
+        液位过低 → 浮球下沉 → 开关断开 → PB8=1 (上拉)
+驱动路径:   App/sensor/sensor_data.c
+
+
+3.5 继电器模块 (3路)
+--------------------------------------------------------------------------------
+型号:       5V 高电平触发继电器模块
+通道:       3 路 (CH1=灯光, CH2=加热棒, CH3=补水泵)
+触发方式:   高电平有效 (IN=High → 继电器吸合)
+
+连接:
+  继电器模块      STM32         控制对象
+  ────────────────────────────────────────
+  IN1     →       PC0           灯光 (RELAY_LIGHT)
+  IN2     →       PC1           加热棒(RELAY_HEATER)
+  IN3     →       PC2           补水泵(RELAY_PUMP)
+  VCC     →       5V            继电器模块供电
+  GND     →       GND
+
+注意: STM32 GPIO 输出 3.3V，如继电器模块在 3.3V 下无法可靠触发，
+      需加三极管(如 S8050) 或光耦(如 PC817) 做电平转换。
+      接线: STM32 GPIO → 1KΩ → 三极管基极 → 集电极接继电器IN → 发射极接GND
+驱动路径:   App/sensor/sensor_data.c (Relay_Light/Heater/Pump)
+
+自动控制:
+  - 加热棒: 温度 < 25.0°C 开, ≥ 25.5°C 关 (目标25.5°C, 回差±0.5°C)
+  - 补水:   水位 LOW 时开泵, 恢复正常关泵
+  - 灯光:   手动控制 (待 RTC 定时功能)
+
+3.6 按键模块 (4键)
+--------------------------------------------------------------------------------
+类型:       轻触开关 (4脚, 按下时横向导通/纵向断开)
+连接方式:   按键一端接 GPIO (PE0~3), 另一端接 GND
+消抖:       30ms (3次 10ms 扫描确认)
+事件:       短按 / 长按(1s) / 连发(200ms)
+
+连接:
+  按键            STM32        功能
+  ──────────────────────────────────
+  KEY1    →       PE0           SET   (设置/确认)
+  KEY2    →       PE1           UP    (上/增加)
+  KEY3    →       PE2           DOWN  (下/减少)
+  KEY4    →       PE3           BACK  (返回)
+
+GPIO配置: GPIO_MODE_INPUT + GPIO_PULLUP
+按下=0, 松开=1
+驱动路径: BSP/key/key.c
+
+
+3.7 蜂鸣器
+--------------------------------------------------------------------------------
+类型:       有源蜂鸣器 (3.3V, 内置振荡源)
+用途:       按键提示音 / 报警
+
+连接:
+  蜂鸣器          STM32
+  ──────────────────────
+  +       →       PD0
+  -       →       GND
+
+驱动路径: BSP/buzzer/buzzer.c
+BUZZER_Beep(ms) 阻塞式鸣叫 (30ms 用于按键提示)
+
+
+3.8 时钟模块 — DS3231 RTC (v1.2 迁移至 I2C2)
+--------------------------------------------------------------------------------
+型号:       ZS-042 (DS3231M + AT24C32 EEPROM)
+I2C地址:    DS3231=0x68, AT24C32=0x57
+接口:       I2C2 (PB10=SCL, PB11=SDA)
+精度:       ±2ppm (±1分钟/年)
+电池:       CR2032 (备份电源)
+协议:       I2C
+
+连接:
+  DS3231模块      STM32         说明
+  ─────────────────────────────────────
+  SCL     →       PB10           I2C2_SCL
+  SDA     →       PB11           I2C2_SDA
+  VCC     →       3.3V           主供电
+  GND     →       GND
+  32K     →       NC             不连接
+  SQW     →       NC             不连接
+
+I2C2 参数: 100kHz, 7-bit 地址, DutyCycle=2
+说明:     PB10/PB11 原本是 USART3_TX/RX，现改为 I2C2。
+          正点原子核心板 PB6/PB7 被板载 24C02 占用且未引出，
+          因此 DS3231 必须使用 I2C2。
+          AT24C32 随 DS3231 模块共用同一 I2C2 总线。
+驱动路径: BSP/ds3231/ds3231.c + BSP/at24c32/at24c32.c
+时间格式: HH:MM 显示在状态栏右侧, 每2秒更新
+
+
+3.9 ESP8266 WiFi 模块
+--------------------------------------------------------------------------------
+型号:       ESP8266 / ESP-01S
+协议:       UART AT 指令集
+通信:       USART1, 115200 bps, 8N1
+MQTT:       broker.emqx.io:1883 (公共测试服务器)
+数据格式:   JSON {"t":26.5,"ph":8.1,"w":1,"l":0,"h":1,"p":0}
+更新频率:   每 2 秒
+
+连接:
+  ESP8266         STM32         说明
+  ─────────────────────────────────────
+  TX      →       PA10           USART1_RX
+  RX      →       PA9            USART1_TX
+  VCC     →       3.3V           稳定供电 (>300mA)
+  GND     →       GND
+  CH_PD   →       3.3V           使能引脚
+  RST     →       3.3V           上拉或接 GPIO 做复位
+
+驱动路径: BSP/esp8266/esp8266.c
+AT 命令:  CWJAP 连接 WiFi → CIPSTART TCP → CIPSEND MQTT 报文
+
+微信小程序: MiniProgram/ 目录
+  页面: 仪表盘(index) + 设置(setting)
+  通信: MQTT.js WebSocket → broker.emqx.io:8084
+  接收: 温度/pH/水位/继电器状态 实时更新
+
+
+3.10 电源模块
+--------------------------------------------------------------------------------
+型号:       LM2596 降压模块
+输入:       12V DC
+输出:       5V / 3.3V
+用途:       为系统板和模块供电
+
+
+四、完整引脚分配总表 (v1.2)
+================================================================================
+引脚   模式        信号            连接硬件          备注
+────────────────────────────────────────────────────────────────────
+PA1    ADC1_IN1    ADC_IN          pH Sensor AO
+PA4    GPIO_Out    LCD_CS          ST7789 CS
+PA5    SPI1_SCK    SPI_SCK         ST7789 SCK
+PA7    SPI1_MOSI   SPI_MOSI        ST7789 MOSI
+PA9    USART1_TX   USART_TX        ESP8266 RX         预留
+PA10   USART1_RX   USART_RX        ESP8266 TX         预留
+PA13   SWDIO       Debug           SWD 调试  ⚠核心板仅引出SWDIO/SWCLK
+PA14   SWCLK       Debug           SWD 调试
+PB0    GPIO_Out    LCD_RST         ST7789 RST
+PB1    GPIO_Out    LCD_DC          ST7789 DC
+PB6    I2C1_SCL    I2C_SCL         板载24C02 SCL       ⚠未引出!
+PB7    I2C1_SDA    I2C_SDA         板载24C02 SDA       ⚠未引出!
+PB8    GPIO_In     WATER_LEVEL     浮球液位开关         v1.2
+PB10   I2C2_SCL    I2C2_SCL        DS3231 SCL          v1.2: PB10/PB11原本是USART3
+PB11   I2C2_SDA    I2C2_SDA        DS3231 SDA+AT24C32  v1.2
+PB12   —           W25Q128_CS      SPI Flash片选       ⚠未引出!
+PC0    GPIO_Out    RELAY_LIGHT     继电器1 IN         灯光
+PC1    GPIO_Out    RELAY_HEATER    继电器2 IN         加热棒
+PC2    GPIO_Out    RELAY_PUMP      继电器3 IN         补水泵
+PD0    GPIO_Out    BUZZER          有源蜂鸣器 +
+PE0    GPIO_In     KEY_SET         按键 SET
+PE1    GPIO_In     KEY_UP          按键 UP
+PE2    GPIO_In     KEY_DOWN        按键 DOWN
+PE3    GPIO_In     KEY_BACK        按键 BACK
+PG11   OneWire     DS18B20_DQ      DS18B20 DQ          v1.2: 板载单总线口,需4.7K上拉
+OSC_IN  RCC_OSC_IN  HSE 8MHz        晶振
+OSC_OUT RCC_OSC_OUT HSE 8MHz        晶振
+
+
+五、软件架构
+================================================================================
+BSP/                      硬件抽象层 (Board Support Package)
+├── lcd/          ST7789 LCD 底层驱动 + 图元引擎 + 字体引擎 + UI控件 + 中文字库
+├── key/          按键驱动 (消抖/长短按/连发/FIFO队列)
+├── buzzer/       蜂鸣器驱动
+├── ds18b20/      DS18B20 OneWire 驱动 (PG11)
+├── ds3231/       DS3231 RTC 驱动 (I2C2)
+├── at24c32/      AT24C32 EEPROM 驱动 (I2C2, 参数持久化+温度历史)
+└── esp8266/      ESP8266 WiFi MQTT 驱动 (USART1)
+
+App/                      应用层
+├── ui/           页面系统 (page/menu + home/sensor/setting/about 4页面)
+├── sensor/       传感器数据管理 + 自动控制 + 报警
+└── config/       配置存储 (AT24C32 读写 + 温度24h历史)
+
+Src/                      CubeMX 生成的外设初始化
+└── main.c        主程序入口
+
+
+六、控制逻辑
+================================================================================
+自动模式 (默认):
+  - 加热棒: T < (目标-回差) 开, T ≥ 目标 关 (默认目标25.5°C, 回差±0.5°C)
+  - 补水泵: 水位 LOW → 开泵, 恢复正常 → 关泵
+  - 灯光:   根据 RTC 时间自动开关 (默认 8:00 ON / 20:00 OFF)
+
+手动模式:
+  - 主菜单 → 手动控制; Setting → 继电器测试
+  - 继电器可独立翻转 ON/OFF
+
+报警系统:
+  - 温度 ≥ 30.0°C 或 ≤ 18.0°C → 每 2s 蜂鸣
+  - 水位 LOW → 每 2s 蜂鸣
+  - 可在 Setting → 报警配置 中开关
+
+用户设置 (Setting 页面全部7项已实现):
+  - Temperature Ctrl: 目标温度 5.0~40.0°C, ±0.5°C 步进
+  - Light Schedule: 开关灯时间, 时/分独立设置
+  - Relay Test: 手动翻转继电器
+  - pH Calibration: 显示 ADC/pH/偏移/比例
+  - Water Refill: 调整补水最长运行秒数(5~60s)
+  - Alarm Config: 开关报警, 显示高低温阈值
+  - Factory Reset: 一键恢复出厂默认值
+
+水质评分: 0-100 分, 温度+水位综合, 绿≥70/黄≥40/红<40
+数据持久化: AT24C32 EEPROM 存储全部设置, 断电不丢
+温度历史: AT24C32 存储, 仪表盘显示 24h 最高/最低
+
+传感器更新周期: 每 2 秒
+按键扫描周期:   每 10ms
+页面数据刷新:   进度条增量刷新, 菜单光标增量刷新
+
+七、通信协议
+================================================================================
+I2C1:   100kHz, PB6(SCL)/PB7(SDA), 7-bit 地址
+        设备: 板载 24C02 (不外接模块)
+I2C2:   100kHz, PB10(SCL)/PB11(SDA), 7-bit 地址
+        设备: DS3231 (0x68), AT24C32 (0x57)
+SPI1:   4MHz (Prescaler=2), CPOL=LOW, CPHA=1Edge, MSB First
+        设备: ST7789 LCD
+USART1: 115200, 8N1
+        设备: ESP8266 (预留)
+OneWire: PG11, 复位500μs/时隙60μs, DWT微秒延时

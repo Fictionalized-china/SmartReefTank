@@ -1,0 +1,46 @@
+# ================================================================
+# SmartReefTank .gitignore — STM32 / Keil MDK / 构建产物
+# ================================================================
+
+# --- Keil MDK 编译输出 (MDK-ARM/) ---
+MDK-ARM/*.o
+MDK-ARM/*.d
+MDK-ARM/*.crf
+MDK-ARM/*.axf
+MDK-ARM/*.hex
+MDK-ARM/*.bin
+MDK-ARM/*.htm
+MDK-ARM/*.lnp
+MDK-ARM/*.sct
+MDK-ARM/*.dep
+MDK-ARM/*.lst
+MDK-ARM/*.iex
+MDK-ARM/*.map
+MDK-ARM/*.build_log.htm
+MDK-ARM/DebugConfig/
+MDK-ARM/Listings/
+MDK-ARM/Objects/
+MDK-ARM/RTE/
+MDK-ARM/JLinkLog.txt
+MDK-ARM/JLinkSettings.ini
+
+# --- 工作目录临时文件 ---
+.workbuddy/memory/
+
+# --- OS 杂项 ---
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+*~
+
+# --- IDE 配置 ---
+.vscode/
+.idea/
+
+# --- 嘉立创 EDA 临时文件 ---
+Hardware/*.LOG
+Hardware/*.Zip
+Hardware/*.zip
+Hardware/project/
+Hardware/*.pcbproj

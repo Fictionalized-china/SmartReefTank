@@ -26,8 +26,8 @@
 /* ==================== 配置 ==================== */
 
 // WiFi
-const char* WIFI_SSID     = "华哥家3";
-const char* WIFI_PASS     = "wssmkz000";
+const char* WIFI_SSID     = "shuaigedewifi";
+const char* WIFI_PASS     = "2037940560";
 
 // MQTT (EMQX 公共 Broker 国内节点, 免费无需认证)
 const char* MQTT_HOST     = "broker-cn.emqx.io";

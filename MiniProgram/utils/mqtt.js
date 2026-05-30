@@ -74,8 +74,6 @@ class MqttClient {
 
         this.socket = wx.connectSocket({
             url: this._url,
-            header: { 'content-type': 'application/json' },
-            protocols: ['mqtt'],
             tcpNoDelay: true,
             success: () => console.log('[MQTT] Socket 创建成功'),
             fail: (err) => console.error('[MQTT] Socket 创建失败:', err)
@@ -220,46 +218,95 @@ class MqttClient {
     }
 
     /* ---- 消息处理 ---- */
-    _handleMessage(data) {
-        // data 可能是 ArrayBuffer 或 string
+    _handleMessage(raw) {
+        // 优先二进制 ArrayBuffer, 兜底字符串 (带 &0xFF 掩码防截断)
         let bytes;
-        if (typeof data === 'string') {
-            bytes = new Uint8Array(data.split('').map(c => c.charCodeAt(0)));
-        } else if (data instanceof ArrayBuffer) {
-            bytes = new Uint8Array(data);
+        if (raw instanceof ArrayBuffer) {
+            bytes = new Uint8Array(raw);
+        } else if (typeof raw === 'object' && raw.byteLength !== undefined) {
+            bytes = new Uint8Array(raw);
+        } else if (typeof raw === 'string') {
+            const buf = new ArrayBuffer(raw.length);
+            const view = new Uint8Array(buf);
+            for (let i = 0; i < raw.length; i++) {
+                view[i] = raw.charCodeAt(i) & 0xFF;
+            }
+            bytes = view;
         } else {
             return;
         }
 
-        if (bytes.length < 2) return;
+        // 循环解析: 一帧可能包含多个 MQTT 报文
+        let offset = 0;
+        while (offset + 2 <= bytes.length) {
+            const type = bytes[offset] & 0xF0;
+            if (type < 0x10) break;
 
-        const type = bytes[0] & 0xF0;
-        let pos = 1;
-        let remLen = 0;
-        let mul = 1;
-        while (pos < bytes.length) {
-            remLen += (bytes[pos] & 0x7F) * mul;
-            if ((bytes[pos] & 0x80) === 0) break;
-            mul *= 128;
-            pos++;
-        }
-        pos++;
+            offset++;
+            let remLen = 0, mul = 1, lenBytes = 0;
+            while (offset < bytes.length && lenBytes < 4) {
+                remLen += (bytes[offset] & 0x7F) * mul;
+                lenBytes++;
+                if ((bytes[offset] & 0x80) === 0) break;
+                mul *= 128;
+                offset++;
+            }
+            offset++;
 
+            const pktEnd = offset + remLen;
+            if (pktEnd > bytes.length) break;
 
-        switch (type) {
-            case 0x20: // CONNACK
-                this._handleConnack(bytes, pos);
-                break;
-            case 0x30: // PUBLISH
-                this._handlePublish(bytes, pos, remLen - (pos - 2));
-                break;
-            case 0x90: // SUBACK
-                console.log('[MQTT] SUBACK 收到，订阅成功');
-                break;
-            case 0xD0: // PINGRESP
-                break;
-            default:
-                console.log('[MQTT] 未知报文类型:', type.toString(16));
+            switch (type) {
+                case 0x20: // CONNACK
+                    this._handleConnack(bytes, offset);
+                    break;
+
+                case 0x30: { // PUBLISH
+                    const tLen = (bytes[offset] << 8) | bytes[offset + 1];
+                    const topic = this._bytesToStr(bytes.slice(offset + 2, offset + 2 + tLen));
+                    const payload = this._bytesToStr(bytes.slice(offset + 2 + tLen, pktEnd));
+
+                    console.log('[MQTT] <<', topic, payload);
+
+                    try {
+                        const data = JSON.parse(payload);
+                        data._topic = topic;
+
+                        const matchTopic = (pattern) => {
+                            if (!pattern) return false;
+                            if (topic === pattern) return true;
+                            const re = new RegExp(
+                                '^' + pattern.replace(/\+/g, '[^/]+').replace(/\//g, '\\/') + '$'
+                            );
+                            return re.test(topic);
+                        };
+
+                        if (matchTopic(this._topics.data))
+                            this.dataListeners.forEach(fn => fn(data));
+                        else if (matchTopic(this._topics.command))
+                            this.cmdListeners.forEach(fn => fn(data));
+                        else if (matchTopic(this._topics.status))
+                            this.statusListeners.forEach(fn => fn(data));
+                        else if (matchTopic(this._topics.register))
+                            this.registerListeners.forEach(fn => fn(data));
+                    } catch (e) {
+                        console.error('[MQTT] 解析错误:', e, 'raw:', payload);
+                    }
+                    break;
+                }
+
+                case 0x90: // SUBACK
+                    console.log('[MQTT] SUBACK');
+                    break;
+
+                case 0xD0: // PINGRESP
+                    break;
+
+                default:
+                    console.log('[MQTT] 未知报文:', type.toString(16));
+            }
+
+            offset = pktEnd;
         }
     }
 
@@ -277,55 +324,9 @@ class MqttClient {
         }
     }
 
-    _handlePublish(bytes, pos, remaining) {
-        // Topic Length
-        const tLen = (bytes[pos] << 8) | bytes[pos + 1];
-        pos += 2;
-        // Topic
-        const topic = this._bytesToStr(bytes.slice(pos, pos + tLen));
-        pos += tLen;
-
-        // Payload (QoS 0 时从 pos 到结尾)
-        const payload = this._bytesToStr(bytes.slice(pos));
-
-        console.log('[MQTT] <<', topic, payload);
-
-        try {
-            const data = JSON.parse(payload);
-
-            /* 将 topic 注入 data，方便回调提取 device_id */
-            data._topic = topic;
-
-            /* 精确匹配或通配符匹配 */
-            const matchTopic = (pattern) => {
-                if (!pattern) return false;
-                if (topic === pattern) return true;
-                /* 通配符匹配: smartreef/+/status */
-                const re = new RegExp('^' + pattern.replace(/\+/g, '[^/]+').replace(/\//g, '\\/') + '$');
-                return re.test(topic);
-            };
-
-            if (matchTopic(this._topics.data)) {
-                this.dataListeners.forEach(fn => fn(data));
-            } else if (matchTopic(this._topics.command)) {
-                this.cmdListeners.forEach(fn => fn(data));
-            } else if (matchTopic(this._topics.status)) {
-                this.statusListeners.forEach(fn => fn(data));
-            } else if (matchTopic(this._topics.register)) {
-                this.registerListeners.forEach(fn => fn(data));
-            }
-        } catch (e) {
-            console.error('[MQTT] JSON 解析错误:', e);
-        }
-    }
-
     /* ---- 工具方法 ---- */
 
     _sendPacket(fixedHeader, varHeader, payload) {
-        const remaining = varHeader.length + payload.length;
-        const packet = [fixedHeader, ...this._encodeLength(remaining), ...varHeader, ...payload];
-        this.socket.send({ data: new Uint8Array(packet).buffer });
-    }
 
     _nextMsgId() {
         this._msgId = (this._msgId + 1) & 0xFFFF;

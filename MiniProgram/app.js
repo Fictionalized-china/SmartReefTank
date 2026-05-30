@@ -2,13 +2,12 @@
  * SmartReefTank 微信小程序 - 全局入口
  *
  * 通信模式:
- *   Phase A (当前): MQTT over WSS 直连 EMQX Cloud
+ *   Phase A (当前): MQTT over WSS 通过 tap041120.online Cloudflare 代理
  *   Phase B (备案后): wx.request 调后端 API
  *
- * 真机调试 WSS 域名:
- *   需在微信公众平台 → 开发管理 → 开发设置 → 服务器域名
- *   添加 socket 合法域名: wss://broker-cn.emqx.io
- *   若域名未备案，可使用开发版 + 不校验域名模式
+ * 域名:
+ *   socket 合法域名: wss://mqtt.tap041120.online
+ *   配置路径: 微信公众平台 → 开发管理 → 开发设置 → 服务器域名
  */
 
 App({
@@ -90,29 +89,29 @@ App({
 
     globalData: {
         /* ---- 通信模式 ---- */
-        COMM_MODE: 'mqtt',        // 'mqtt' = MQTT 直连, 'api' = 后端代理
+        COMM_MODE: 'mqtt',
 
         /* ---- 正式模式: 需先配对设备 ---- */
         TEST_MODE: false,
 
-        /* ---- EMQX 公共 Broker 国内节点 (Phase A) ---- */
-        /* TCP 1883 (硬件) + WSS 8084 (小程序), 无需认证 */
-        mqttHost: 'broker-cn.emqx.io',
-        mqttPort: 8084,                     // WSS 端口
-        mqttUser: '',                       // 公共 Broker 无需认证
+        /* ---- MQTT WSS 代理: 通过 tap041120.online 规避未备案域名拦截 ---- */
+        /* 硬件端仍直连 broker-cn.emqx.io:1883 (TCP), 小程序走 Cloudflare Worker */
+        mqttHost: 'mqtt.tap041120.online',
+        mqttPort: 443,
+        mqttUser: '',
         mqttPass: '',
 
         /* ---- 后端 API (Phase B, 备案后启用) ---- */
-        API_BASE: '',                       // 如: 'https://smartreef.onrender.com'
+        API_BASE: '',
 
         /* ---- 设备管理 ---- */
-        currentDeviceId: '',                // 当前连接的设备 ID
-        boundDevices: [],                   // [{ device_id, reg_code, name, bound_at, last_connected }]
+        currentDeviceId: '',
+        boundDevices: [],
 
         /* ---- MQTT 主题 ---- */
-        mqttTopicData: '',                  // smartreef/{id}/data (动态)
-        mqttTopicCommand: '',               // smartreef/{id}/command (动态)
-        mqttTopicStatus: '',                // smartreef/{id}/status (动态)
+        mqttTopicData: '',
+        mqttTopicCommand: '',
+        mqttTopicStatus: '',
 
         /* ---- 传感器缓存 ---- */
         sensorData: {

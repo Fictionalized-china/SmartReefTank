@@ -327,6 +327,10 @@ class MqttClient {
     /* ---- 工具方法 ---- */
 
     _sendPacket(fixedHeader, varHeader, payload) {
+        const remaining = varHeader.length + payload.length;
+        const packet = [fixedHeader, ...this._encodeLength(remaining), ...varHeader, ...payload];
+        this.socket.send({ data: new Uint8Array(packet).buffer });
+    }
 
     _nextMsgId() {
         this._msgId = (this._msgId + 1) & 0xFFFF;
